@@ -305,7 +305,10 @@ fn healthcheck(path: &Path) -> Result<()> {
 
 fn serve(path: &Path) -> Result<()> {
     let store = ConfigStore::load(path)?;
-    rustls::crypto::ring::default_provider()
+    // rustls 0.23.48 から、耐量子暗号に対応しないという理由で非推奨。動作は変わらないため、そのまま使う。
+    #[allow(deprecated)]
+    let provider = rustls::crypto::ring::default_provider();
+    provider
         .install_default()
         .map_err(|_| anyhow::anyhow!("TLS暗号プロバイダーを初期化できません"))?;
 

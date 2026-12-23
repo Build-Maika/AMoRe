@@ -36,7 +36,7 @@ failures = []
 def check(ok, what, detail=""):
     print(("OK   " if ok else "NG   ") + what + (f"  {detail}" if detail else ""), flush=True)
     if not ok:
-        failures.append(what)
+        failures.append(f"{what}  {detail}"[:400])
 
 
 def request(method, path, body=None, content_type="application/json"):
@@ -111,7 +111,9 @@ def prepare(work):
 
 
 def scenario(args, work, start):
-    start("amore", [args.amore, "--config", "AMoRe.yaml", "serve"])
+    # GitHub Actions には Docker がある。AMoRe が本物のコンテナを作ろうとして、イメージの取得を待たないよう、
+    # つながらない接続先を指定する（カメラのコンテナの代わりは、下で起動する MediaMTX）。
+    start("amore", [args.amore, "--config", "AMoRe.yaml", "serve"], DOCKER_HOST="tcp://127.0.0.1:1")
     wait_for("AMoRe の起動", 20, lambda: request("GET", "/healthz")[0] == 200)
 
     code, body = request("POST", "/api/v1/admin/cameras", {"id": CAMERA, "name": "HDMI", "source": "device"})
@@ -235,6 +237,15 @@ def srt_output_scenario(work, start):
     check(kinds.count("srt_output") >= 3, "接続・切断を出来事に残す", f"{kinds.count('srt_output')}")
 
 
+def annotate(work):
+    """失敗の理由を GitHub の実行結果の画面に出す（ログを開かなくても読める）。"""
+    logs = [f"--- {p.name}\n" + p.read_text(encoding="utf-8", errors="replace")[-900:]
+            for p in (work / "amore.log", work / "mediamtx.log") if p.exists()]
+    for title, text in (("結合テスト", "\n".join(failures)), ("ログの末尾", "\n".join(logs))):
+        text = text.replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+        print(f"::error title={title}::{text}", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser()
     for name in ("amore", "sim", "mediamtx"):
@@ -254,8 +265,8 @@ def main():
 
         try:
             scenario(args, work, start)
-        except BaseException:
-            failures.append("途中で止まりました")
+        except BaseException as e:
+            failures.append(f"途中で止まりました（{type(e).__name__}: {e}）")
             raise
         finally:
             for p in reversed(running):
@@ -263,6 +274,8 @@ def main():
             for p in running:
                 p.wait(timeout=20)
             if failures:
+                if os.environ.get("GITHUB_ACTIONS"):
+                    annotate(work)
                 for log in sorted(work.glob("*.log")):
                     print(f"\n----- {log.name}\n" + log.read_text(encoding="utf-8", errors="replace")[-6000:])
     if failures:
