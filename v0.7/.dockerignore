@@ -1,0 +1,6 @@
+**/target
+**/.git
+Server/config
+Server/certs
+Container/k8s/sites/*/config
+Device/firmware

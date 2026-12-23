@@ -1,0 +1,7 @@
+# 取り込みの割り込みは1フレームごとに dw_gdma_channel_config_transfer() を呼ぶ。ESP-IDF v6.1 では
+# この関数がフラッシュに残り、設定の保存中に割り込むと落ちるため、RAM に置く（ESP-KVM の対策）。
+[mapping:amore_dw_gdma_csi]
+archive: libesp_driver_dma.a
+entries:
+    if CAM_CTLR_MIPI_CSI_ISR_CACHE_SAFE = y:
+        dw_gdma: dw_gdma_channel_config_transfer (noflash)

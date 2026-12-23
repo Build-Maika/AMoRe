@@ -1,0 +1,10 @@
+[package]
+name = "amore-sim"
+version = "0.7.0"
+edition = "2021"
+publish = false
+description = "HDMI 機器の代わりに PC から送るプログラム（結合テスト・疎通の確認用）"
+
+[dependencies]
+amore-device = { path = "../amore-device" }
+getrandom = "0.3"

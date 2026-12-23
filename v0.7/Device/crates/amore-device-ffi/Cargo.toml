@@ -1,0 +1,15 @@
+[package]
+name = "amore-device-ffi"
+version = "0.7.0"
+edition = "2021"
+publish = false
+description = "amore-device の C ABI（ESP-IDF のファームウェアにリンクする静的ライブラリ）"
+
+[lib]
+crate-type = ["staticlib"]
+# panic の処理を持つため、PC のテスト環境ではビルドできない。
+test = false
+doctest = false
+
+[dependencies]
+amore-device = { path = "../amore-device" }

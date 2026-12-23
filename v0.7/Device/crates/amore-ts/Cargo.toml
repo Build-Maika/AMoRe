@@ -1,0 +1,6 @@
+[package]
+name = "amore-ts"
+version = "0.7.0"
+edition = "2021"
+publish = false
+description = "H.264・AAC を MPEG-TS にする（入出力を持たない）"

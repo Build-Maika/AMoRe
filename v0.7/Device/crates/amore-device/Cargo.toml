@@ -1,0 +1,10 @@
+[package]
+name = "amore-device"
+version = "0.7.0"
+edition = "2021"
+publish = false
+description = "HDMI 機器の本体（圧縮済みのフレーム → TS → AMoRe Link）"
+
+[dependencies]
+amore-link = { path = "../amore-link" }
+amore-ts = { path = "../amore-ts" }

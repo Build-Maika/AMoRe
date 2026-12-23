@@ -1,0 +1,4 @@
+dependencies:
+  # 1.4.0 より前は、静かな画面が続くとビットレート制御が壊れる（ESP-KVM の報告）。
+  espressif/esp_h264:
+    version: "^1.4.0"

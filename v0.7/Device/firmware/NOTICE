@@ -1,0 +1,34 @@
+AMoRe HDMI 機器のファームウェア
+
+次のファイルは ESP-KVM（https://github.com/espkvm/espkvm、コミット
+0df10dbba57e0df52f0228640de49a1eca6f5b29）のもので、Apache License 2.0（LICENSE-Apache-2.0）に従う。
+
+  変更なし
+    components/tc358743/tc358743.c
+    components/tc358743/include/tc358743.h
+    components/tc358743/include/tc358743_hdmi_debug.h
+    components/tc358743/include/kvm_bridge.h
+    main/h264_ref_pool.c
+    main/h264_sps.c
+    main/h264_sps.h
+  ESP-KVM をもとに AMoRe 用に書き直したもの
+    components/tc358743/bridge.c（kvm_bridge.c）
+    components/tc358743/include/kvm_board.h
+    components/tc358743/edid_data.h（tools/gen_edid.py で作る。元は ESP-KVM の同名のスクリプト）
+    main/capture.c（capture_hw.c・capture_loop.c）
+    main/encoder.c（capture_h264.c）
+    main/eth.c（ethernet.c）
+    main/linker.lf
+
+元の表示:
+
+  ESP-KVM
+  Copyright 2026 Evgenij Spitsyn and ESP-KVM contributors
+
+  This product includes software developed as part of the p4kvm project:
+    https://github.com/jrowny/p4kvm
+    Copyright 2026 Jonathan Rowny
+    Licensed under the Apache License, Version 2.0
+
+  The TC358743 register order also follows the Linux kernel driver
+  drivers/media/i2c/tc358743.c and the Toshiba TC358743XBG functional specification.

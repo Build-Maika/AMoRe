@@ -1,0 +1,10 @@
+[package]
+name = "amore-link"
+version = "0.7.0"
+edition = "2021"
+publish = false
+description = "AMoRe Link - HDMI 機器から Server へ映像を送る UDP の方式（入出力を持たない）"
+
+[dependencies]
+hmac = { version = "0.12", default-features = false }
+sha2 = { version = "0.10", default-features = false }

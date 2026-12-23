@@ -1,0 +1,28 @@
+# cameras.yaml - カメラの一覧（AMoRe v0.7）
+#
+# 管理Webでの追加・削除・名前変更・録画切替と、Server 間の同期で AMoRe が自動的に書き換える。
+# 冗長構成では全 Server で同じ内容になる（変更した Server が他の Server へ配る）。
+# 手で編集しないこと（編集する場合は全 Server を止めてから、全 Server で同じ内容にする）。
+#
+# 形式:
+#   - id: "cam1"            # SRTのStream ID（read:<id>）とコンテナ名に使う
+#     name: "カメラ1"
+#     webrtc_udp_port: 8189 # media.webrtc_udp_ports の範囲内
+#     srt_port: 8890        # media.srt_ports の範囲内（OBSの接続先）
+#     record: true          # 省略時は recording.enabled
+#     redundancy: dual      # single | dual。省略時は cluster.default_redundancy
+#     profile: "1440p30"    # AMoRe.yaml の video.profiles の名前。省略時は video.standard（v0.7）
+#     source: device        # HDMI 機器から受ける。省略時はブラウザ（v0.7）
+#     ingest_key: "…"       # HDMI 機器のキー（source: device の場合。AMoRe が作る。秘密にする）（v0.7）
+#     srt_output:           # SRT を待ち受ける機器（GoStream など）へ送る。省略時は送らない（v0.7）
+#       host: "10.40.0.70"
+#       port: 9001          # カメラごとに変える
+#       latency_ms: 200     # 省略時は srt.latency_ms
+#       stream_id: "…"      # 機器が求める場合だけ
+#
+# profile・source・ingest_key・srt_output は v0.6 では読めない。冗長構成では全 Server を v0.7 にしてから使う。
+
+# 改訂番号（変更した時刻）。Server 間の同期で新しい方を採用する。
+cameras_revision: 0
+
+cameras: []

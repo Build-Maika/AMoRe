@@ -1,0 +1,236 @@
+# AMoRe v0.7 の検証（push・pull request ごと）
+# - Rust：書式（rustfmt）・clippy（警告もエラー扱い）・テスト
+# - 結合：PC 用の送信プログラム → AMoRe → MediaMTX で、映像が欠けずに届くことを確認
+# - 画面：送信画面の品質調整のテスト（Node.js）と、JavaScript の構文
+# - HDMI 機器：Rust（書式・clippy・テスト・ESP32-P4 向けのビルド）とファームウェア（ESP-IDF）のビルド
+# - イメージ：Dockerfile のビルド（push はしない）
+# - マニフェスト：kustomize build と kubeconform による検証
+# - シェル：shellcheck
+name: AMoRe v0.7
+
+on:
+  push:
+    paths:
+      - "v0.7/**"
+      - ".github/workflows/amore-v0.7.yml"
+  pull_request:
+    paths:
+      - "v0.7/**"
+      - ".github/workflows/amore-v0.7.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust:
+    name: Rust（fmt・clippy・test）
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: v0.7/Server/amore
+    steps:
+      # テストが include_str!("../../config.example/*.yaml") を使うため、リポジトリ全体を取得する。
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: v0.7/Server/amore
+      - name: cargo fmt --check
+        run: cargo fmt --check
+      - name: cargo clippy
+        run: cargo clippy --all-targets -- -D warnings
+      - name: cargo test
+        run: cargo test
+
+  integration:
+    name: 結合（送信プログラム → AMoRe → MediaMTX）
+    runs-on: ubuntu-latest
+    env:
+      # Server/config.example/AMoRe.yaml の media.image と同じ版にする。
+      MEDIAMTX_VERSION: v1.21.1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            v0.7/Server/amore
+            v0.7/Device
+      - name: ffmpeg・MediaMTX を用意
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          mkdir -p "$RUNNER_TEMP/mtx"
+          curl -sSfL "https://github.com/bluenviron/mediamtx/releases/download/${MEDIAMTX_VERSION}/mediamtx_${MEDIAMTX_VERSION}_linux_amd64.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP/mtx" mediamtx
+      - name: ビルド
+        run: |
+          cargo build --manifest-path v0.7/Server/amore/Cargo.toml
+          cargo build --release --manifest-path v0.7/Device/Cargo.toml -p amore-sim
+      - name: 結合テスト
+        run: |
+          echo "127.0.0.1 amore-cam-cam1" | sudo tee -a /etc/hosts
+          python3 v0.7/Device/tests/integration.py \
+            --amore v0.7/Server/amore/target/debug/amore \
+            --sim v0.7/Device/target/release/amore-sim \
+            --mediamtx "$RUNNER_TEMP/mtx/mediamtx"
+
+  web:
+    name: 画面（Node.js）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 構文
+        run: |
+          for f in v0.7/Camera/www/*.js v0.7/Server/admin/*.js v0.7/OBS/dock/*.js; do
+            echo "$f"
+            node --input-type=module --check < "$f"
+          done
+      - name: 品質調整のテスト
+        run: node --test v0.7/Camera/quality.test.mjs
+
+  device:
+    name: HDMI 機器（Rust）
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: v0.7/Device
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: riscv32imafc-unknown-none-elf
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: v0.7/Device
+      - name: cargo fmt --check
+        run: cargo fmt --all --check
+      - name: cargo clippy
+        run: |
+          cargo clippy --all-targets -- -D warnings
+          cargo clippy -p amore-device-ffi --target riscv32imafc-unknown-none-elf -- -D warnings
+      - name: cargo test
+        run: cargo test
+
+  firmware:
+    name: HDMI 機器（ファームウェア）
+    runs-on: ubuntu-latest
+    container: espressif/idf:v6.1
+    defaults:
+      run:
+        shell: bash
+        working-directory: v0.7/Device/firmware
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: riscv32imafc-unknown-none-elf
+      - name: ビルド
+        run: |
+          . "$IDF_PATH/export.sh"
+          idf.py build
+          idf.py merge-bin -o amore-device.bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: amore-device-firmware
+          path: v0.7/Device/firmware/build/amore-device.bin
+
+  images:
+    name: イメージ（${{ matrix.name }}）
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: amore（Docker Compose 版）
+            context: v0.7
+            file: v0.7/Server/amore/Dockerfile
+            cache: v07-server-amore
+          - name: amore（Kubernetes 版）
+            context: v0.7
+            file: v0.7/Container/Dockerfile
+            cache: v07-container-amore
+          - name: keepalived（Docker Compose 版）
+            context: v0.7/Server/keepalived
+            file: v0.7/Server/keepalived/Dockerfile
+            cache: v07-server-keepalived
+          - name: keepalived（Kubernetes 版）
+            context: v0.7/Container/keepalived
+            file: v0.7/Container/keepalived/Dockerfile
+            cache: v07-container-keepalived
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: docker build
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          push: false
+          cache-from: type=gha,scope=${{ matrix.cache }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.cache }}
+
+  manifests:
+    name: マニフェスト（kustomize・kubeconform）
+    runs-on: ubuntu-latest
+    env:
+      KUBECONFORM_VERSION: v0.7.0
+    steps:
+      - uses: actions/checkout@v4
+      - name: kubeconform を用意
+        run: |
+          curl -sSfL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" \
+            | tar -xz -C "$RUNNER_TEMP" kubeconform
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/kubeconform" -v
+      # 拠点の config/ は Git 管理外のため、CI でだけ設定例をコピーする。
+      - name: 拠点の config/ を設定例から作る
+        run: |
+          for site in hq site1; do
+            cp v0.7/Server/config.example/*.yaml "v0.7/Container/k8s/sites/${site}/config/"
+          done
+      - name: kustomize build
+        run: |
+          mkdir -p rendered
+          kubectl kustomize v0.7/Container/k8s/base > rendered/base.yaml
+          kubectl kustomize v0.7/Container/k8s/sites/hq > rendered/hq.yaml
+          kubectl kustomize v0.7/Container/k8s/sites/site1 > rendered/site1.yaml
+          wc -l rendered/*.yaml
+      # MetalLB の IPAddressPool・L2Advertisement（CRD）は datree の CRD カタログで検証する。
+      - name: kubeconform
+        run: |
+          kubeconform -strict -summary -output pretty \
+            -schema-location default \
+            -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+            rendered/*.yaml \
+            v0.7/Container/k8s/metallb/pools.yaml \
+            v0.7/Container/k8s/optional/op-connect.yaml
+
+  shell:
+    name: シェル（shellcheck）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck
+        run: |
+          shellcheck --version
+          shellcheck \
+            v0.7/Container/keepalived/*.sh \
+            v0.7/Server/keepalived/*.sh \
+            v0.7/Server/scripts/*.sh \
+            v0.7/Container/scripts/*.sh \
+            v0.7/Server/amore/assets/*.sh

@@ -1,0 +1,24 @@
+dependencies:
+  espressif/esp_h264:
+    component_hash: a31e639db74308bcef555cf93a56b7f23a1959336e840603deca810319e007f4
+    dependencies:
+    - name: idf
+      require: private
+      version: '>=4.4'
+    source:
+      registry_url: https://components.espressif.com/
+      type: service
+    targets:
+    - esp32s3
+    - esp32s31
+    - esp32p4
+    version: 1.5.2
+  idf:
+    source:
+      type: idf
+    version: 6.1.0
+direct_dependencies:
+- espressif/esp_h264
+manifest_hash: 5416e568cb7eb097f9ca256b5d7cf03400ad3d5605f56dc03811300b14e7701c
+target: esp32p4
+version: 3.0.0

@@ -1,0 +1,22 @@
+# AMoRe v0.7 - HDMI 機器（ESP32-P4）の自作部分。
+# amore-device-ffi はマイコン専用（panic の処理を持つ）のため、PC での build・test の既定には含めない。
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+default-members = [
+    "crates/amore-link",
+    "crates/amore-ts",
+    "crates/amore-device",
+    "crates/amore-sim",
+]
+
+[workspace.package]
+version = "0.7.0"
+edition = "2021"
+publish = false
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"

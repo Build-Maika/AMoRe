@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AMoRe 管理</title>
+  <!-- /admin/ と /admin の両方で開けるよう絶対パスで参照する -->
+  <link rel="stylesheet" href="/admin/admin.css">
+  <script type="module" src="/admin/admin.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <h1>AMoRe <span class="sub">管理</span></h1>
+    <nav class="links">
+      <a id="monitorLink" href="/admin/monitor.html" target="_blank" rel="noopener">モニター</a>
+      <a id="senderLink" href="/" target="_blank" rel="noopener">送信画面</a>
+      <a id="dockLink" href="/obs/" target="_blank" rel="noopener">OBSドック</a>
+    </nav>
+    <span id="dockerBadge" class="badge muted">確認中…</span>
+  </header>
+
+  <main class="page">
+    <section class="toolbar">
+      <div class="summary">
+        <strong id="cameraCount">-</strong>
+        <span id="reconcileInfo" class="muted"></span>
+      </div>
+      <div class="toolbar-buttons">
+        <button id="reconcileBtn" type="button" class="secondary" title="カメラ一覧（cameras.yaml）にコンテナをそろえ直し、自動復旧の記録を消します">再適用</button>
+        <button id="addBtn" type="button" class="primary">＋ カメラを追加</button>
+      </div>
+    </section>
+
+    <div id="alerts"></div>
+
+    <section id="cluster" class="cluster" hidden>
+      <h2>冗長構成（Server）</h2>
+      <p id="clusterInfo" class="muted cluster-info"></p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Server</th><th>実IP</th><th>優先度</th><th>状態</th><th>カメラ用 共通IP</th><th>OBS用 共通IP</th><th>版</th></tr>
+          </thead>
+          <tbody id="clusterServers"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="cameras" class="grid" aria-live="polite"></section>
+    <section id="empty" class="empty" hidden>
+      <h2>カメラが登録されていません</h2>
+      <p>「＋ カメラを追加」から登録すると、そのカメラ専用のメディア処理コンテナ（MediaMTX＋FFmpeg）が自動で作成されます。</p>
+    </section>
+
+    <section class="events">
+      <h2>最近の出来事</h2>
+      <ul id="events" class="event-list"><li class="muted">まだありません</li></ul>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <!-- カメラ追加 -->
+  <dialog id="addDialog">
+    <form id="addForm" method="dialog">
+      <h2>カメラを追加</h2>
+      <label class="field">
+        <span>カメラID（省略時は自動）</span>
+        <input id="addId" name="id" type="text" maxlength="32" pattern="[a-z0-9][a-z0-9_\-]*" autocomplete="off">
+        <small>英小文字・数字・「-」「_」。SRTのStream IDとコンテナ名に使います。後から変更できません。</small>
+      </label>
+      <label class="field">
+        <span>表示名</span>
+        <input id="addName" name="name" type="text" maxlength="40" required autocomplete="off">
+      </label>
+      <label class="field">
+        <span>映像の送り方</span>
+        <select id="addSource">
+          <option value="browser">カメラPC のブラウザ</option>
+          <option value="device">HDMI 機器（マイコン）</option>
+        </select>
+      </label>
+      <label class="field" id="addProfileRow">
+        <span>映像の品質</span>
+        <select id="addProfile"></select>
+        <small>1080p を超える品質には、対応したカメラと H.264 の圧縮が速い PC、十分な帯域が必要です。</small>
+      </label>
+      <p class="note">WebRTC・SRTのポートは空き番号から自動で割り当てます。追加すると専用コンテナを作成・起動します（初回はイメージ取得に数分かかる場合があります）。</p>
+      <p id="addError" class="form-error" hidden></p>
+      <div class="dialog-buttons">
+        <button type="button" class="secondary" data-close>キャンセル</button>
+        <button id="addSubmit" type="submit" class="primary">追加</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 名前変更 -->
+  <dialog id="renameDialog">
+    <form id="renameForm" method="dialog">
+      <h2>表示名の変更</h2>
+      <p class="muted" id="renameTarget"></p>
+      <label class="field">
+        <span>表示名</span>
+        <input id="renameName" type="text" maxlength="40" required autocomplete="off">
+      </label>
+      <p id="renameError" class="form-error" hidden></p>
+      <div class="dialog-buttons">
+        <button type="button" class="secondary" data-close>キャンセル</button>
+        <button type="submit" class="primary">変更</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- 映像の品質 -->
+  <dialog id="profileDialog">
+    <form id="profileForm" method="dialog">
+      <h2>映像の品質</h2>
+      <p class="muted" id="profileTarget"></p>
+      <label class="field">
+        <span>品質</span>
+        <select id="profileSelect"></select>
+        <small>このカメラのコンテナを作り直すため、送信中の映像と OBS の受信は数秒途切れます。</small>
+      </label>
+      <p id="profileError" class="form-error" hidden></p>
+      <div class="dialog-buttons">
+        <button type="button" class="secondary" data-close>キャンセル</button>
+        <button type="submit" class="primary">変更</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- SRT 送り出し -->
+  <dialog id="outputDialog">
+    <form id="outputForm" method="dialog">
+      <h2>SRT 送り出し</h2>
+      <p class="muted" id="outputTarget"></p>
+      <p class="note">SRT を待ち受ける機器（GoStream Duet 8 ISO など）へ、Server から映像を送ります。機器側の入力は「SRT LISTENER」にし、カメラごとに別のポートを使います。OBS の受信はそのまま使えます。</p>
+      <label class="field">
+        <span>機器の IP アドレス</span>
+        <input id="outputHost" type="text" maxlength="253" required autocomplete="off" placeholder="10.40.0.70">
+      </label>
+      <label class="field">
+        <span>ポート（UDP）</span>
+        <input id="outputPort" type="number" min="1" max="65535" required placeholder="9001">
+      </label>
+      <label class="field">
+        <span>遅延（ミリ秒・省略可）</span>
+        <input id="outputLatency" type="number" min="20" max="8000">
+        <small>失われたデータの再送を待つ時間。省略時は AMoRe.yaml の srt.latency_ms。</small>
+      </label>
+      <label class="field">
+        <span>ストリームID（省略可）</span>
+        <input id="outputStreamId" type="text" maxlength="512" autocomplete="off">
+        <small>機器が求める場合だけ入力します。</small>
+      </label>
+      <p class="note" id="outputProfileNote" hidden>このカメラは 1080p を超える品質です。機器が受けられない場合は「品質」を標準（1080p30）にしてください。</p>
+      <p class="note" id="outputSenderNote">送信中のカメラPC は、送信画面を再読み込みして送信し直してください（映像の下端の時刻コードと、720p への自動切替を止めるため）。</p>
+      <p id="outputError" class="form-error" hidden></p>
+      <div class="dialog-buttons">
+        <button id="outputClear" type="button" class="danger-outline">送り出しをやめる</button>
+        <button type="button" class="secondary" data-close>キャンセル</button>
+        <button type="submit" class="primary">設定</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- HDMI 機器の設定 -->
+  <dialog id="deviceDialog">
+    <h2>HDMI 機器の設定</h2>
+    <p class="muted" id="deviceTarget"></p>
+    <p class="note">機器を USB で PC につなぎ、シリアル端末（115200bps）に次の内容を貼り付けます。機器の IP アドレスは別に設定します（Device 手順書）。キーは他の人に見せないでください。</p>
+    <pre id="deviceCommands" class="logs"></pre>
+    <p id="deviceError" class="form-error" hidden></p>
+    <div class="dialog-buttons">
+      <button id="deviceRenew" type="button" class="danger-outline">キーを再発行</button>
+      <button id="deviceCopy" type="button" class="secondary">コピー</button>
+      <button type="button" class="secondary" data-close>閉じる</button>
+    </div>
+  </dialog>
+
+  <!-- 確認（削除・再起動・録画切替） -->
+  <dialog id="confirmDialog">
+    <form method="dialog">
+      <h2 id="confirmTitle"></h2>
+      <p id="confirmText" class="confirm-text"></p>
+      <div class="dialog-buttons">
+        <button type="button" class="secondary" data-close>キャンセル</button>
+        <button id="confirmOk" type="submit" class="danger">実行</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- ログ -->
+  <dialog id="logsDialog" class="wide">
+    <div class="logs-head">
+      <h2 id="logsTitle">ログ</h2>
+      <div>
+        <button id="logsReload" type="button" class="secondary">再読込</button>
+        <button type="button" class="secondary" data-close>閉じる</button>
+      </div>
+    </div>
+    <pre id="logsBody" class="logs"></pre>
+  </dialog>
+
+  <!-- AI 診断 -->
+  <dialog id="aiDialog" class="wide">
+    <div class="logs-head">
+      <h2 id="aiTitle">AIによる診断</h2>
+      <div>
+        <button id="aiRun" type="button" class="secondary">もう一度診断</button>
+        <button type="button" class="secondary" data-close>閉じる</button>
+      </div>
+    </div>
+    <p id="aiMeta" class="muted"></p>
+    <div id="aiBody" class="ai-body"></div>
+  </dialog>
+
+  <template id="cardTemplate">
+    <article class="card">
+      <header class="card-head">
+        <div>
+          <h3 class="name"></h3>
+          <span class="cid muted"></span>
+        </div>
+        <div class="badges">
+          <span class="badge rec" hidden>● 録画</span>
+          <span class="badge state"></span>
+        </div>
+      </header>
+
+      <div class="problem" hidden>
+        <p class="problem-text"></p>
+        <p class="problem-recovery muted"></p>
+        <details class="problem-logs">
+          <summary>直近のログ</summary>
+          <pre></pre>
+        </details>
+      </div>
+
+      <div class="video-frame">
+        <video class="video" playsinline muted></video>
+        <div class="placeholder">映像確認は停止中</div>
+        <span class="video-info" hidden></span>
+      </div>
+      <div class="preview-bar">
+        <button type="button" class="preview-btn secondary">映像確認</button>
+        <button type="button" class="mute-btn secondary" hidden>音声をオン</button>
+        <span class="preview-msg muted"></span>
+      </div>
+
+      <dl class="info">
+        <dt>受信</dt><dd class="recv"></dd>
+        <dt class="device-row" hidden>HDMI 機器</dt><dd class="device device-row" hidden></dd>
+        <dt class="redundancy-row" hidden>冗長化</dt><dd class="redundancy redundancy-row" hidden></dd>
+        <dt>OBS接続</dt><dd class="obs"></dd>
+        <dt class="output-row" hidden>SRT 送り出し</dt><dd class="output output-row" hidden></dd>
+        <dt>AI解析</dt><dd class="ai"></dd>
+        <dt>ポート</dt><dd class="ports"></dd>
+        <dt>コンテナ</dt><dd class="cstatus"></dd>
+      </dl>
+      <div class="url-row">
+        <input class="srt" type="text" readonly aria-label="OBS用 SRT URL">
+        <button type="button" class="copy-btn secondary">コピー</button>
+      </div>
+
+      <footer class="actions">
+        <a class="sender-link" target="_blank" rel="noopener">送信画面</a>
+        <span class="spacer"></span>
+        <button type="button" class="record-btn secondary">録画</button>
+        <button type="button" class="redundancy-btn secondary" hidden>dual にする</button>
+        <button type="button" class="diagnose-btn secondary" hidden>AIで診断</button>
+        <button type="button" class="profile-btn secondary">品質</button>
+        <button type="button" class="output-btn secondary">SRT 送り出し</button>
+        <button type="button" class="device-btn secondary" hidden>機器の設定</button>
+        <button type="button" class="rename-btn secondary">名前変更</button>
+        <button type="button" class="restart-btn secondary">再起動</button>
+        <button type="button" class="logs-btn secondary">ログ</button>
+        <button type="button" class="delete-btn danger-outline">削除</button>
+      </footer>
+    </article>
+  </template>
+</body>
+</html>

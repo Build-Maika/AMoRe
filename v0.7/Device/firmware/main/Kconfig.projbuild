@@ -1,0 +1,57 @@
+menu "AMoRe HDMI device"
+    comment "既定値は Waveshare ESP32-P4-ETH 系"
+
+    config AMORE_I2C_SDA_GPIO
+        int "TC358743 I2C SDA"
+        default 7
+    config AMORE_I2C_SCL_GPIO
+        int "TC358743 I2C SCL"
+        default 8
+    config AMORE_TC358743_RST_GPIO
+        int "TC358743 RESETN (-1: not wired)"
+        default 23
+    config AMORE_TC358743_REFCLK_HZ
+        int "TC358743 reference clock (Hz)"
+        default 27000000
+    config AMORE_MIPI_LANE_MBPS
+        int "MIPI CSI-2 lane rate (Mbps)"
+        range 100 1500
+        default 972
+    config AMORE_LED_GPIO
+        int "Status LED (-1: none)"
+        default -1
+
+    config AMORE_ETH_PHY_ADDR
+        int "Ethernet PHY address"
+        default 1
+    config AMORE_ETH_PHY_RST_GPIO
+        int "Ethernet PHY reset"
+        default 51
+    config AMORE_ETH_MDC_GPIO
+        int "Ethernet MDC"
+        default 31
+    config AMORE_ETH_MDIO_GPIO
+        int "Ethernet MDIO"
+        default 52
+    config AMORE_ETH_CLK_GPIO
+        int "RMII REF_CLK (input)"
+        default 50
+    config AMORE_ETH_TX_EN_GPIO
+        int "RMII TX_EN"
+        default 49
+    config AMORE_ETH_TXD0_GPIO
+        int "RMII TXD0"
+        default 34
+    config AMORE_ETH_TXD1_GPIO
+        int "RMII TXD1"
+        default 35
+    config AMORE_ETH_CRS_DV_GPIO
+        int "RMII CRS_DV"
+        default 28
+    config AMORE_ETH_RXD0_GPIO
+        int "RMII RXD0"
+        default 29
+    config AMORE_ETH_RXD1_GPIO
+        int "RMII RXD1"
+        default 30
+endmenu
